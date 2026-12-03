@@ -139,6 +139,19 @@ be used if the library isn't located next to the executable. The `cefsimple` exa
 cargo run --bin cefsimple --features runtime-linking
 ```
 
+#### Build without CEF
+
+On Linux, a build with `runtime-linking` needs nothing from CEF. Turn off the default
+`build-download` feature, and the build does not download CEF:
+
+```toml
+cef = { version = "*", default-features = false, features = ["runtime-linking"] }
+```
+
+Your app must then get the CEF library and its resource files itself, and give the path of the
+library to `LibraryLoader::from_library_path`. If `CEF_PATH` points to a CEF, the build still uses
+it. On macOS and Windows, the build always needs CEF, so it downloads it also without the feature.
+
 ### Cross-compiling to Windows
 
 The `cef-dll-sys` crate can be cross-compiled to `x86_64-pc-windows-msvc` from Linux with [cargo-xwin](https://github.com/rust-cross/cargo-xwin), which downloads the Windows SDK and sets up a `clang-cl` toolchain for both Rust and CMake. Install `clang`, `lld`, `llvm` and `ninja` from your package manager (the MSVC STL headers require Clang 19 or newer; on Ubuntu 24.04 use [apt.llvm.org](https://apt.llvm.org/)), then:
