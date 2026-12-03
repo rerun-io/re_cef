@@ -16,6 +16,9 @@ fn main() -> anyhow::Result<()> {
 /// Finds or downloads the CEF distribution, builds its C++ wrapper, and tells cargo what to link.
 ///
 /// On Linux and Windows it also copies the CEF runtime files to the target folder.
+///
+/// On Linux with `runtime-linking`, the build needs nothing from CEF. If the `build-download`
+/// feature is off and `CEF_PATH` has no CEF, this function then does nothing.
 #[cfg(not(feature = "dox"))]
 fn build_cef() -> anyhow::Result<()> {
     use download_cef::OsAndArch;
@@ -35,15 +38,24 @@ fn build_cef() -> anyhow::Result<()> {
     let package_version = env::var("CARGO_PKG_VERSION")?;
     let cef_version = download_cef::default_version(&package_version);
 
+    // Linux has no wrapper to build, and with `runtime-linking` it links to nothing from CEF.
+    // All other builds need files from CEF, so they download it also without `build-download`.
+    let needs_cef = os_arch.os != "linux" || cfg!(not(feature = "runtime-linking"));
+    let may_download = needs_cef || cfg!(feature = "build-download");
+
     let check_archive = |path: &Path| -> anyhow::Result<()> {
         download_cef::check_archive_json(&package_version, &path.to_string_lossy())?;
         Ok(())
     };
 
-    let resolve_cef_dir = |location: &Path| -> anyhow::Result<PathBuf> {
+    let resolve_cef_dir = |location: &Path| -> anyhow::Result<Option<PathBuf>> {
         let cef_dir = location.join(os_arch.to_string());
 
         if !fs::exists(&cef_dir)? {
+            if !may_download {
+                return Ok(None);
+            }
+
             if env::var("NIX_CEF_BINARY").is_ok() {
                 download_cef::install_nix_cef(&cef_version, &cef_dir, false)?;
             } else {
@@ -69,30 +81,40 @@ fn build_cef() -> anyhow::Result<()> {
             }
         }
 
-        Ok(cef_dir)
+        Ok(Some(cef_dir))
     };
 
-    let resolve_from_versioned = |configured_path: &Path| -> anyhow::Result<PathBuf> {
+    let resolve_from_versioned = |configured_path: &Path| -> anyhow::Result<Option<PathBuf>> {
         let versioned_location = configured_path.join(&cef_version);
-        let resolved = resolve_cef_dir(&versioned_location)?;
+        let Some(resolved) = resolve_cef_dir(&versioned_location)? else {
+            return Ok(None);
+        };
         println!(
             "Using versioned CEF path from environment: {}",
             resolved.display()
         );
         check_archive(&resolved)?;
-        Ok(resolved)
+        Ok(Some(resolved))
     };
 
-    let download_to_versioned = |configured_path: &Path, reason: &str| -> anyhow::Result<PathBuf> {
-        let versioned_location = configured_path.join(&cef_version);
-        println!(
-            "{reason}, downloading archive to: {}",
-            versioned_location.display()
-        );
-        let resolved = resolve_cef_dir(&versioned_location)?;
-        println!("Using downloaded CEF path: {}", resolved.display());
-        Ok(resolved)
-    };
+    let download_to_versioned =
+        |configured_path: &Path, reason: &str| -> anyhow::Result<Option<PathBuf>> {
+            if !may_download {
+                println!("{reason}, and the `build-download` feature is off");
+                return Ok(None);
+            }
+
+            let versioned_location = configured_path.join(&cef_version);
+            println!(
+                "{reason}, downloading archive to: {}",
+                versioned_location.display()
+            );
+            let resolved = resolve_cef_dir(&versioned_location)?;
+            if let Some(resolved) = &resolved {
+                println!("Using downloaded CEF path: {}", resolved.display());
+            }
+            Ok(resolved)
+        };
 
     let out_dir = PathBuf::from(env::var("OUT_DIR")?);
 
@@ -101,7 +123,7 @@ fn build_cef() -> anyhow::Result<()> {
         println!("Using CEF path from FLATPAK: {cef_path}");
         let cef_path = PathBuf::from(cef_path);
         check_archive(&cef_path)?;
-        cef_path
+        Some(cef_path)
     } else if let Ok(cef_path) = env::var("CEF_PATH") {
         let configured_path = PathBuf::from(cef_path);
         if fs::exists(&configured_path)? {
@@ -114,7 +136,7 @@ fn build_cef() -> anyhow::Result<()> {
                     configured_path.display()
                 );
                 match check_archive(&configured_path) {
-                    Ok(()) => configured_path,
+                    Ok(()) => Some(configured_path),
                     Err(error) => download_to_versioned(
                         &configured_path,
                         &format!("CEF_PATH is invalid ({error})"),
@@ -126,6 +148,11 @@ fn build_cef() -> anyhow::Result<()> {
         }
     } else {
         resolve_cef_dir(&out_dir)?
+    };
+
+    let Some(cef_dir) = cef_dir else {
+        println!("Building without CEF");
+        return Ok(());
     };
 
     // TODO: far from ideal, but there's no other way to get the target dir, see <https://github.com/rust-lang/cargo/issues/9661>

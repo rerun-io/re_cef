@@ -4,8 +4,9 @@ edition = "2024"
 publish = false
 
 [features]
-default = ["accelerated_osr"]
+default = ["accelerated_osr", "build-download"]
 accelerated_osr = ["cef/accelerated_osr"]
+build-download = ["cef/build-download"]
 runtime-linking = ["cef/runtime-linking"]
 
 [package.metadata.cef.bundle]

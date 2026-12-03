@@ -14,7 +14,11 @@ name = "cefsimple_helper"
 
 [features]
 default = [
+    "build-download",
     "sandbox",
+]
+build-download = [
+    "cef/build-download",
 ]
 sandbox = [
     "cef/sandbox",
