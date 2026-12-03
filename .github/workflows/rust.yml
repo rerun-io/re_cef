@@ -108,6 +108,23 @@ jobs:
             fi
           done
 
+      # With `runtime-linking` and without `build-download`, a Linux build needs nothing from CEF.
+      - name: Build with runtime-linking and without CEF
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          env --unset=CEF_PATH cargo build --verbose -p cefsimple --no-default-features --features runtime-linking --target-dir target/without-cef
+          test -x target/without-cef/debug/cefsimple
+          if compgen -G 'target/without-cef/debug/build/cef-dll-sys-*/out/cef_*' > /dev/null; then
+            echo "::error::the build downloaded CEF"
+            exit 1
+          fi
+          if [ -e target/without-cef/debug/libcef.so ]; then
+            echo "::error::the build copied libcef to the target folder"
+            exit 1
+          fi
+
   cross-compile-windows:
     runs-on: ubuntu-latest
 
