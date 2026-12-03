@@ -14,7 +14,15 @@ repository.workspace = true
 name = "bundle-cef-app"
 
 [features]
-default = ["sandbox", "build-util", "resources"]
+default = ["build-download", "sandbox", "build-util", "resources"]
+# At build time, download CEF if `CEF_PATH` does not point to one.
+#
+# You can only build without CEF on Linux with `runtime-linking`. All other builds need files
+# from CEF, so they download it also without this feature.
+#
+# Without CEF, the build copies no CEF files to the target folder. Your app must then get libcef
+# itself, and give its path to `library_loader::LibraryLoader::from_library_path`.
+build-download = ["cef-dll-sys/build-download"]
 dox = ["cef-dll-sys/dox"]
 sandbox = ["cef-dll-sys/sandbox"]
 # On Linux and Windows, load libcef at run time (with `dlopen` or `LoadLibrary`), instead of
