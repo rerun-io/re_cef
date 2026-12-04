@@ -1,7 +1,8 @@
-//! Generates the file with the name and the SHA-1 of the CEF archive
+//! Generates the file with the name, the SHA-1, and the size of the CEF archive
 //! (`sys/src/archive/<target>.rs`).
 //!
 //! An app that builds without CEF downloads this archive itself, and checks it against the SHA-1.
+//! The size lets the app say how big the download is before it starts.
 
 use download_cef::CefFile;
 use std::{
@@ -15,6 +16,7 @@ use std::{
 /// output file.
 pub fn generate_bindings(archive: &Path) -> crate::Result<PathBuf> {
     let CefFile { name, sha1, .. } = CefFile::try_from(archive)?;
+    let size = fs::metadata(archive)?.len();
 
     let mut out_file = crate::dirs::get_out_dir();
     out_file.push("archive.rs");
@@ -28,7 +30,10 @@ pub fn generate_bindings(archive: &Path) -> crate::Result<PathBuf> {
 pub const ARCHIVE_NAME: &str = "{name}";
 
 /// The SHA-1 of the archive [`ARCHIVE_NAME`], as 40 lowercase hexadecimal digits.
-pub const ARCHIVE_SHA1: &str = "{sha1}";"#
+pub const ARCHIVE_SHA1: &str = "{sha1}";
+
+/// The size of the archive [`ARCHIVE_NAME`] in bytes.
+pub const ARCHIVE_SIZE: u64 = {size};"#
     )?;
     format_bindings(&out_file)?;
 
