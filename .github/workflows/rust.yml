@@ -115,13 +115,17 @@ jobs:
         run: |
           set -euo pipefail
           env --unset=CEF_PATH cargo build --verbose -p cefsimple --no-default-features --features runtime-linking --target-dir target/without-cef
-          test -x target/without-cef/debug/cefsimple
+          if [ ! -x target/without-cef/debug/cefsimple ]; then
+            echo "::error::cefsimple was not built with \`--no-default-features --features runtime-linking\`"
+            exit 1
+          fi
           if compgen -G 'target/without-cef/debug/build/cef-dll-sys-*/out/cef_*' > /dev/null; then
-            echo "::error::the build downloaded CEF"
+            echo "::error::the build downloaded CEF despite \`--no-default-features --features runtime-linking\`:"
+            ls -d target/without-cef/debug/build/cef-dll-sys-*/out/cef_*
             exit 1
           fi
           if [ -e target/without-cef/debug/libcef.so ]; then
-            echo "::error::the build copied libcef to the target folder"
+            echo "::error::the build copied libcef.so to target/without-cef/debug despite \`--no-default-features --features runtime-linking\`"
             exit 1
           fi
 
