@@ -3,7 +3,8 @@
 //! An app that builds without CEF must get CEF itself. It can download [`ARCHIVE_NAME`] from
 //! CEF's build server (<https://cef-builds.spotifycdn.com>), and compare the SHA-1 of the
 //! download with [`ARCHIVE_SHA1`]. The app then knows the SHA-1 at build time, and does not need
-//! to trust the server for it.
+//! to trust the server for it. [`ARCHIVE_SIZE`] lets the app say how big the download is
+//! before it starts.
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 mod x86_64_unknown_linux_gnu;

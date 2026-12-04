@@ -7,3 +7,6 @@ pub const ARCHIVE_NAME: &str =
 
 /// The SHA-1 of the archive [`ARCHIVE_NAME`], as 40 lowercase hexadecimal digits.
 pub const ARCHIVE_SHA1: &str = "3d24183ecd83eb5e6252ea0affe6fdc7e7208cd1";
+
+/// The size of the archive [`ARCHIVE_NAME`] in bytes.
+pub const ARCHIVE_SIZE: u64 = 418307645;
