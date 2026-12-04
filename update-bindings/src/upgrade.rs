@@ -32,6 +32,7 @@ const OPAQUE_STRING_COPY_HANDLES: &[&str] = &[
 
 const OPAQUE_X11_COPY_HANDLES: &[&str] = &["_XEvent", "_XDisplay"];
 
+/// Downloads and extracts the CEF archive for `target`, and returns the path of the archive.
 pub fn download(url: &str, target: &str, version: &str) -> PathBuf {
     assert!(TARGETS.contains(&target), "unsupported target {target}");
 
@@ -40,7 +41,9 @@ pub fn download(url: &str, target: &str, version: &str) -> PathBuf {
             .expect("download failed");
 
     download_cef::extract_target_archive(target, &archive, dirs::get_out_dir(), true)
-        .expect("extraction failed")
+        .expect("extraction failed");
+
+    archive
 }
 
 pub fn sys_bindgen(target: &str) -> crate::Result<()> {

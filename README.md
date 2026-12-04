@@ -152,6 +152,10 @@ Your app must then get the CEF library and its resource files itself, and give t
 library to `LibraryLoader::from_library_path`. If `CEF_PATH` points to a CEF, the build still uses
 it. On macOS and Windows, the build always needs CEF, so it downloads it also without the feature.
 
+`cef::sys::ARCHIVE_NAME` is the file name of the CEF archive on CEF's build server, and
+`cef::sys::ARCHIVE_SHA1` is its SHA-1. Your app can download the archive at run time, and check
+the download against the SHA-1.
+
 ### Cross-compiling to Windows
 
 The `cef-dll-sys` crate can be cross-compiled to `x86_64-pc-windows-msvc` from Linux with [cargo-xwin](https://github.com/rust-cross/cargo-xwin), which downloads the Windows SDK and sets up a `clang-cl` toolchain for both Rust and CMake. Install `clang`, `lld`, `llvm` and `ninja` from your package manager (the MSVC STL headers require Clang 19 or newer; on Ubuntu 24.04 use [apt.llvm.org](https://apt.llvm.org/)), then:
