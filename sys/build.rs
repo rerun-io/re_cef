@@ -32,6 +32,11 @@ fn build_cef() -> anyhow::Result<()> {
     let target = env::var("TARGET")?;
     let os_arch = OsAndArch::try_from(target.as_str())?;
 
+    // Linux has no wrapper to build. Check before the download, because it takes a long time.
+    if os_arch.os != "linux" {
+        check_build_tools(&target)?;
+    }
+
     println!("cargo::rerun-if-env-changed=FLATPAK");
     println!("cargo::rerun-if-env-changed=NIX_CEF_BINARY");
     println!("cargo::rerun-if-env-changed=CEF_PATH");
@@ -279,6 +284,102 @@ fn build_cef() -> anyhow::Result<()> {
             println!("cargo::rustc-link-lib=static=cef_dll_wrapper");
         }
         os => unimplemented!("unknown target {os}"),
+    }
+
+    Ok(())
+}
+
+/// A tool that the build of CEF's C++ wrapper needs.
+#[cfg(not(feature = "dox"))]
+struct BuildTool {
+    /// The name of the tool in the error message.
+    name: &'static str,
+
+    /// The executables that CMake accepts as this tool. One of them must be on `PATH`.
+    executables: &'static [&'static str],
+
+    /// The environment variable that the `cmake` crate reads the path of the tool from, if any.
+    env_override: Option<&'static str>,
+
+    /// How to install the tool with Homebrew.
+    brew: &'static str,
+
+    /// How to install the tool with apt.
+    apt: &'static str,
+
+    /// How to install the tool with winget.
+    winget: &'static str,
+}
+
+#[cfg(not(feature = "dox"))]
+const BUILD_TOOLS: &[BuildTool] = &[
+    BuildTool {
+        name: "CMake",
+        executables: &["cmake"],
+        env_override: Some("CMAKE"),
+        brew: "brew install cmake",
+        apt: "sudo apt install cmake",
+        winget: "winget install Kitware.CMake",
+    },
+    BuildTool {
+        name: "Ninja",
+        executables: &["ninja", "ninja-build", "samu"],
+        env_override: None,
+        brew: "brew install ninja",
+        apt: "sudo apt install ninja-build",
+        winget: "winget install Ninja-build.Ninja",
+    },
+];
+
+/// Fails if a tool that builds CEF's C++ wrapper is missing.
+///
+/// Without this check, the build fails later with a CMake error that does not name the missing
+/// tool.
+#[cfg(not(feature = "dox"))]
+fn check_build_tools(target: &str) -> anyhow::Result<()> {
+    use std::env;
+
+    let host = env::var("HOST")?;
+    let target_with_underscores = target.replace('-', "_");
+    let kind = if host == target { "HOST" } else { "TARGET" };
+
+    let is_on_path = |executable: &str| {
+        let file_name = format!("{executable}{}", env::consts::EXE_SUFFIX);
+        env::var_os("PATH")
+            .is_some_and(|paths| env::split_paths(&paths).any(|dir| dir.join(&file_name).is_file()))
+    };
+
+    for tool in BUILD_TOOLS {
+        // The names that the `cmake` crate looks for.
+        let has_override = tool.env_override.is_some_and(|var| {
+            [
+                format!("{var}_{target}"),
+                format!("{var}_{target_with_underscores}"),
+                format!("{kind}_{var}"),
+                var.to_owned(),
+            ]
+            .iter()
+            .any(|var| env::var_os(var).is_some())
+        });
+
+        if !has_override
+            && !tool
+                .executables
+                .iter()
+                .any(|executable| is_on_path(executable))
+        {
+            // The tools run on the machine that builds, so suggest its package manager.
+            let install = match env::consts::OS {
+                "macos" => tool.brew,
+                "windows" => tool.winget,
+                _ => tool.apt,
+            };
+            anyhow::bail!(
+                "`cef-dll-sys` builds the C++ wrapper of CEF with CMake and Ninja, but {} was \
+                not found on `PATH`. Install it with `{install}`.",
+                tool.name
+            );
+        }
     }
 
     Ok(())
