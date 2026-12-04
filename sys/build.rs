@@ -16,6 +16,9 @@ fn main() -> anyhow::Result<()> {
 /// Finds or downloads the CEF distribution, builds its C++ wrapper, and tells cargo what to link.
 ///
 /// On Linux and Windows it also copies the CEF runtime files to the target folder.
+///
+/// On Linux with `runtime-linking`, the build needs nothing from CEF. If the `build-download`
+/// feature is off and `CEF_PATH` has no CEF, this function then does nothing.
 #[cfg(not(feature = "dox"))]
 fn build_cef() -> anyhow::Result<()> {
     use download_cef::OsAndArch;
@@ -29,21 +32,35 @@ fn build_cef() -> anyhow::Result<()> {
     let target = env::var("TARGET")?;
     let os_arch = OsAndArch::try_from(target.as_str())?;
 
+    // Linux has no wrapper to build. Check before the download, because it takes a long time.
+    if os_arch.os != "linux" {
+        check_build_tools(&target)?;
+    }
+
     println!("cargo::rerun-if-env-changed=FLATPAK");
     println!("cargo::rerun-if-env-changed=NIX_CEF_BINARY");
     println!("cargo::rerun-if-env-changed=CEF_PATH");
     let package_version = env::var("CARGO_PKG_VERSION")?;
     let cef_version = download_cef::default_version(&package_version);
 
+    // Linux has no wrapper to build, and with `runtime-linking` it links to nothing from CEF.
+    // All other builds need files from CEF, so they download it also without `build-download`.
+    let needs_cef = os_arch.os != "linux" || cfg!(not(feature = "runtime-linking"));
+    let may_download = needs_cef || cfg!(feature = "build-download");
+
     let check_archive = |path: &Path| -> anyhow::Result<()> {
         download_cef::check_archive_json(&package_version, &path.to_string_lossy())?;
         Ok(())
     };
 
-    let resolve_cef_dir = |location: &Path| -> anyhow::Result<PathBuf> {
+    let resolve_cef_dir = |location: &Path| -> anyhow::Result<Option<PathBuf>> {
         let cef_dir = location.join(os_arch.to_string());
 
         if !fs::exists(&cef_dir)? {
+            if !may_download {
+                return Ok(None);
+            }
+
             if env::var("NIX_CEF_BINARY").is_ok() {
                 download_cef::install_nix_cef(&cef_version, &cef_dir, false)?;
             } else {
@@ -69,30 +86,40 @@ fn build_cef() -> anyhow::Result<()> {
             }
         }
 
-        Ok(cef_dir)
+        Ok(Some(cef_dir))
     };
 
-    let resolve_from_versioned = |configured_path: &Path| -> anyhow::Result<PathBuf> {
+    let resolve_from_versioned = |configured_path: &Path| -> anyhow::Result<Option<PathBuf>> {
         let versioned_location = configured_path.join(&cef_version);
-        let resolved = resolve_cef_dir(&versioned_location)?;
+        let Some(resolved) = resolve_cef_dir(&versioned_location)? else {
+            return Ok(None);
+        };
         println!(
             "Using versioned CEF path from environment: {}",
             resolved.display()
         );
         check_archive(&resolved)?;
-        Ok(resolved)
+        Ok(Some(resolved))
     };
 
-    let download_to_versioned = |configured_path: &Path, reason: &str| -> anyhow::Result<PathBuf> {
-        let versioned_location = configured_path.join(&cef_version);
-        println!(
-            "{reason}, downloading archive to: {}",
-            versioned_location.display()
-        );
-        let resolved = resolve_cef_dir(&versioned_location)?;
-        println!("Using downloaded CEF path: {}", resolved.display());
-        Ok(resolved)
-    };
+    let download_to_versioned =
+        |configured_path: &Path, reason: &str| -> anyhow::Result<Option<PathBuf>> {
+            if !may_download {
+                println!("{reason}, and the `build-download` feature is off");
+                return Ok(None);
+            }
+
+            let versioned_location = configured_path.join(&cef_version);
+            println!(
+                "{reason}, downloading archive to: {}",
+                versioned_location.display()
+            );
+            let resolved = resolve_cef_dir(&versioned_location)?;
+            if let Some(resolved) = &resolved {
+                println!("Using downloaded CEF path: {}", resolved.display());
+            }
+            Ok(resolved)
+        };
 
     let out_dir = PathBuf::from(env::var("OUT_DIR")?);
 
@@ -101,7 +128,7 @@ fn build_cef() -> anyhow::Result<()> {
         println!("Using CEF path from FLATPAK: {cef_path}");
         let cef_path = PathBuf::from(cef_path);
         check_archive(&cef_path)?;
-        cef_path
+        Some(cef_path)
     } else if let Ok(cef_path) = env::var("CEF_PATH") {
         let configured_path = PathBuf::from(cef_path);
         if fs::exists(&configured_path)? {
@@ -114,7 +141,7 @@ fn build_cef() -> anyhow::Result<()> {
                     configured_path.display()
                 );
                 match check_archive(&configured_path) {
-                    Ok(()) => configured_path,
+                    Ok(()) => Some(configured_path),
                     Err(error) => download_to_versioned(
                         &configured_path,
                         &format!("CEF_PATH is invalid ({error})"),
@@ -126,6 +153,11 @@ fn build_cef() -> anyhow::Result<()> {
         }
     } else {
         resolve_cef_dir(&out_dir)?
+    };
+
+    let Some(cef_dir) = cef_dir else {
+        println!("Building without CEF");
+        return Ok(());
     };
 
     // TODO: far from ideal, but there's no other way to get the target dir, see <https://github.com/rust-lang/cargo/issues/9661>
@@ -252,6 +284,102 @@ fn build_cef() -> anyhow::Result<()> {
             println!("cargo::rustc-link-lib=static=cef_dll_wrapper");
         }
         os => unimplemented!("unknown target {os}"),
+    }
+
+    Ok(())
+}
+
+/// A tool that the build of CEF's C++ wrapper needs.
+#[cfg(not(feature = "dox"))]
+struct BuildTool {
+    /// The name of the tool in the error message.
+    name: &'static str,
+
+    /// The executables that CMake accepts as this tool. One of them must be on `PATH`.
+    executables: &'static [&'static str],
+
+    /// The environment variable that the `cmake` crate reads the path of the tool from, if any.
+    env_override: Option<&'static str>,
+
+    /// How to install the tool with Homebrew.
+    brew: &'static str,
+
+    /// How to install the tool with apt.
+    apt: &'static str,
+
+    /// How to install the tool with winget.
+    winget: &'static str,
+}
+
+#[cfg(not(feature = "dox"))]
+const BUILD_TOOLS: &[BuildTool] = &[
+    BuildTool {
+        name: "CMake",
+        executables: &["cmake"],
+        env_override: Some("CMAKE"),
+        brew: "brew install cmake",
+        apt: "sudo apt install cmake",
+        winget: "winget install Kitware.CMake",
+    },
+    BuildTool {
+        name: "Ninja",
+        executables: &["ninja", "ninja-build", "samu"],
+        env_override: None,
+        brew: "brew install ninja",
+        apt: "sudo apt install ninja-build",
+        winget: "winget install Ninja-build.Ninja",
+    },
+];
+
+/// Fails if a tool that builds CEF's C++ wrapper is missing.
+///
+/// Without this check, the build fails later with a CMake error that does not name the missing
+/// tool.
+#[cfg(not(feature = "dox"))]
+fn check_build_tools(target: &str) -> anyhow::Result<()> {
+    use std::env;
+
+    let host = env::var("HOST")?;
+    let target_with_underscores = target.replace('-', "_");
+    let kind = if host == target { "HOST" } else { "TARGET" };
+
+    let is_on_path = |executable: &str| {
+        let file_name = format!("{executable}{}", env::consts::EXE_SUFFIX);
+        env::var_os("PATH")
+            .is_some_and(|paths| env::split_paths(&paths).any(|dir| dir.join(&file_name).is_file()))
+    };
+
+    for tool in BUILD_TOOLS {
+        // The names that the `cmake` crate looks for.
+        let has_override = tool.env_override.is_some_and(|var| {
+            [
+                format!("{var}_{target}"),
+                format!("{var}_{target_with_underscores}"),
+                format!("{kind}_{var}"),
+                var.to_owned(),
+            ]
+            .iter()
+            .any(|var| env::var_os(var).is_some())
+        });
+
+        if !has_override
+            && !tool
+                .executables
+                .iter()
+                .any(|executable| is_on_path(executable))
+        {
+            // The tools run on the machine that builds, so suggest its package manager.
+            let install = match env::consts::OS {
+                "macos" => tool.brew,
+                "windows" => tool.winget,
+                _ => tool.apt,
+            };
+            anyhow::bail!(
+                "`cef-dll-sys` builds the C++ wrapper of CEF with CMake and Ninja, but {} was \
+                not found on `PATH`. Install it with `{install}`.",
+                tool.name
+            );
+        }
     }
 
     Ok(())

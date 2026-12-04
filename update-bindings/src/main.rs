@@ -16,6 +16,8 @@ pub enum Error {
     #[error(transparent)]
     Bindgen(#[from] bindgen::BindgenError),
     #[error(transparent)]
+    Download(#[from] download_cef::Error),
+    #[error(transparent)]
     Regex(#[from] regex::Error),
     #[error(transparent)]
     Syn(#[from] syn::Error),
@@ -27,6 +29,7 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+mod archive;
 mod dirs;
 mod loader;
 mod parse_tree;
@@ -68,7 +71,23 @@ fn main() -> Result<()> {
 
     if args.bindgen {
         if args.download {
-            let _ = upgrade::download(args.mirror_url.as_str(), target, args.version.as_str());
+            let archive =
+                upgrade::download(args.mirror_url.as_str(), target, args.version.as_str());
+
+            // The app checks its own download of this archive against the SHA-1.
+            let mut sys_archive = dirs::get_sys_dir()?;
+            sys_archive.push("src");
+            sys_archive.push("archive");
+            sys_archive.push(upgrade::get_target_bindings(target));
+
+            let archive = archive::generate_bindings(&archive)?;
+            let source = read_bindings(&archive)?;
+            let dest = read_bindings(&sys_archive).unwrap_or_default();
+
+            if source != dest {
+                fs::copy(&archive, &sys_archive)?;
+                println!("Updated: {}", sys_archive.display());
+            }
         }
 
         upgrade::sys_bindgen(target)?;
