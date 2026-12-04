@@ -15,13 +15,15 @@ name = "bundle-cef-app"
 
 [features]
 default = ["build-download", "sandbox", "build-util", "resources"]
-# At build time, download CEF if `CEF_PATH` does not point to one.
+# At build time, download CEF if `CEF_PATH` does not point to one, and copy libcef and its
+# resource files next to the executable. Then `cargo run` works with no extra steps.
 #
-# You can only build without CEF on Linux with `runtime-linking`. All other builds need files
-# from CEF, so they download it also without this feature.
+# Turn it off if your app gets CEF itself at run time. The build then needs no network, and does
+# not trust the CEF download server. Your app must then give the path of libcef to
+# `library_loader::LibraryLoader::from_library_path`.
 #
-# Without CEF, the build copies no CEF files to the target folder. Your app must then get libcef
-# itself, and give its path to `library_loader::LibraryLoader::from_library_path`.
+# This only has an effect on Linux with `runtime-linking`. All other builds need files from CEF,
+# so they download it also without this feature.
 build-download = ["cef-dll-sys/build-download"]
 dox = ["cef-dll-sys/dox"]
 sandbox = ["cef-dll-sys/sandbox"]
