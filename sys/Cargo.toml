@@ -21,8 +21,8 @@ default = ["build-download"]
 # not trust the CEF download server. `get_cef_dir` then returns `None`, and your app must give
 # the path of libcef to `load_library`.
 #
-# This only has an effect on Linux with `runtime-linking`. All other builds need files from CEF,
-# so they download it also without this feature.
+# This has an effect on macOS, and on Linux and Windows with `runtime-linking`. A build that links
+# to libcef needs it, so it downloads CEF also without this feature.
 build-download = []
 dox = []
 sandbox = []
@@ -47,10 +47,11 @@ thiserror.workspace = true
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 libloading = { workspace = true, optional = true }
 
+# macOS always loads libcef at run time.
+[target.'cfg(target_os = "macos")'.dependencies]
+libloading.workspace = true
+
 [build-dependencies]
 anyhow.workspace = true
-cc.workspace = true
 cfg_aliases.workspace = true
-cmake.workspace = true
 download-cef.workspace = true
-serde_json.workspace = true

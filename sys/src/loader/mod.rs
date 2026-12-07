@@ -1,9 +1,13 @@
 //! Loads libcef at run time, with the same API on all platforms.
 //!
-//! macOS always does this, through `cef_load_library` from CEF's own wrapper. On Linux and
-//! Windows, the `runtime-linking` feature turns it on. The executable then doesn't link to
-//! libcef. Every `cef_*` function of this crate is then a small generated Rust function. It calls
-//! the real function through a table of addresses, and [`load_library`] fills that table.
+//! macOS always does this. On Linux and Windows, the `runtime-linking` feature turns it on. The
+//! executable then doesn't link to libcef. Every `cef_*` function of this crate is then a small
+//! generated Rust function. It calls the real function through a table of addresses, and
+//! [`load_library`] fills that table.
+//!
+//! CEF's C++ wrapper does the same on macOS, with `cef_load_library`. This crate used to build
+//! the wrapper for that. `mac.rs` has Rust versions of the wrapper's functions, so code that
+//! calls them still works.
 //!
 //! Without the feature, an executable on Linux or Windows links to libcef at build time, and the
 //! system loads libcef when the process starts. [`load_library`] then does nothing, so code can
@@ -38,35 +42,54 @@ type VersionInfoFn = unsafe extern "C" fn(entry: c_int) -> c_int;
 /// Two threads must not load or unload at the same time.
 static LOADING: Mutex<()> = Mutex::new(());
 
-#[cfg(all(runtime_rust_loader, target_os = "linux", target_arch = "x86_64"))]
+#[cfg(all(runtime_loaded, target_os = "linux", target_arch = "x86_64"))]
 mod x86_64_unknown_linux_gnu;
-#[cfg(all(runtime_rust_loader, target_os = "linux", target_arch = "x86_64"))]
+#[cfg(all(runtime_loaded, target_os = "linux", target_arch = "x86_64"))]
 pub use x86_64_unknown_linux_gnu::*;
 
-#[cfg(all(runtime_rust_loader, target_os = "linux", target_arch = "aarch64"))]
+#[cfg(all(runtime_loaded, target_os = "linux", target_arch = "aarch64"))]
 mod aarch64_unknown_linux_gnu;
-#[cfg(all(runtime_rust_loader, target_os = "linux", target_arch = "aarch64"))]
+#[cfg(all(runtime_loaded, target_os = "linux", target_arch = "aarch64"))]
 pub use aarch64_unknown_linux_gnu::*;
 
-#[cfg(all(runtime_rust_loader, target_os = "linux", target_arch = "arm"))]
+#[cfg(all(runtime_loaded, target_os = "linux", target_arch = "arm"))]
 mod arm_unknown_linux_gnueabi;
-#[cfg(all(runtime_rust_loader, target_os = "linux", target_arch = "arm"))]
+#[cfg(all(runtime_loaded, target_os = "linux", target_arch = "arm"))]
 pub use arm_unknown_linux_gnueabi::*;
 
-#[cfg(all(runtime_rust_loader, target_os = "windows", target_arch = "x86_64"))]
+#[cfg(all(runtime_loaded, target_os = "windows", target_arch = "x86_64"))]
 mod x86_64_pc_windows_msvc;
-#[cfg(all(runtime_rust_loader, target_os = "windows", target_arch = "x86_64"))]
+#[cfg(all(runtime_loaded, target_os = "windows", target_arch = "x86_64"))]
 pub use x86_64_pc_windows_msvc::*;
 
-#[cfg(all(runtime_rust_loader, target_os = "windows", target_arch = "x86"))]
+#[cfg(all(runtime_loaded, target_os = "windows", target_arch = "x86"))]
 mod i686_pc_windows_msvc;
-#[cfg(all(runtime_rust_loader, target_os = "windows", target_arch = "x86"))]
+#[cfg(all(runtime_loaded, target_os = "windows", target_arch = "x86"))]
 pub use i686_pc_windows_msvc::*;
 
-#[cfg(all(runtime_rust_loader, target_os = "windows", target_arch = "aarch64"))]
+#[cfg(all(runtime_loaded, target_os = "windows", target_arch = "aarch64"))]
 mod aarch64_pc_windows_msvc;
-#[cfg(all(runtime_rust_loader, target_os = "windows", target_arch = "aarch64"))]
+#[cfg(all(runtime_loaded, target_os = "windows", target_arch = "aarch64"))]
 pub use aarch64_pc_windows_msvc::*;
+
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+mod x86_64_apple_darwin;
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+pub use x86_64_apple_darwin::*;
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+mod aarch64_apple_darwin;
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+pub use aarch64_apple_darwin::*;
+
+#[cfg(target_os = "macos")]
+mod mac;
+// By name, so that they win over the linked functions of the same name in the bindings.
+#[cfg(target_os = "macos")]
+pub use mac::{
+    cef_load_library, cef_scoped_library_loader_create, cef_scoped_library_loader_free,
+    cef_scoped_sandbox_destroy, cef_scoped_sandbox_initialize, cef_unload_library,
+};
 
 /// Why [`load_library`] failed.
 #[derive(Debug, thiserror::Error)]
@@ -97,8 +120,6 @@ pub enum LoadError {
     /// The library has no function called `name`.
     ///
     /// It is probably not the version of CEF that this crate was built for.
-    ///
-    /// Only Linux and Windows report this. On macOS, CEF reports it as [`Self::Library`].
     #[error("the CEF library has no function {name:?}: {}", with_reason(source.as_ref()))]
     Function {
         /// The name of the missing function.
@@ -109,9 +130,9 @@ pub enum LoadError {
     },
 }
 
-/// CEF could not unload libcef.
+/// The system could not unload libcef.
 #[derive(Debug, thiserror::Error)]
-#[error("CEF could not unload its library")]
+#[error("cannot unload the CEF library")]
 pub struct UnloadError;
 
 /// A version of CEF, and the version of Chromium it is built on.
@@ -236,9 +257,8 @@ pub fn is_library_loaded() -> bool {
 
 /// Unloads libcef. Only macOS can do this.
 ///
-/// On macOS, CEF's own loader loads libcef, and it can also unload it. On Linux and Windows, our
-/// loader keeps the function addresses in a `OnceLock`, which every CEF call reads without a
-/// lock. It can't be cleared, so libcef stays loaded until the process ends.
+/// On Linux and Windows, libcef stays loaded until the process ends. Unloading it crashed on
+/// Windows when we tried it.
 ///
 /// It does nothing if libcef is not loaded.
 ///
@@ -248,75 +268,6 @@ pub fn is_library_loaded() -> bool {
 pub unsafe fn unload_library() -> Result<(), UnloadError> {
     let _guard = LOADING.lock().unwrap_or_else(|poison| poison.into_inner());
     unsafe { platform::unload() }
-}
-
-/// Loads libcef through `cef_load_library` from CEF's own wrapper.
-#[cfg(target_os = "macos")]
-mod platform {
-    use super::{check_version, CefVersion, LoadError, UnloadError};
-    use std::{
-        ffi::CString,
-        os::raw::c_int,
-        os::unix::ffi::OsStrExt as _,
-        path::Path,
-        sync::atomic::{AtomicBool, Ordering},
-    };
-
-    /// Is libcef loaded?
-    static LOADED: AtomicBool = AtomicBool::new(false);
-
-    unsafe extern "C" {
-        /// From CEF's wrapper, which forwards it to the loaded libcef.
-        fn cef_version_info(entry: c_int) -> c_int;
-    }
-
-    /// Loads libcef from `path` and checks its version.
-    ///
-    /// Unloads it again if it is another version of CEF.
-    pub(super) unsafe fn load(path: &Path) -> Result<(), LoadError> {
-        let library_error = |source: Box<dyn std::error::Error + Send + Sync>| LoadError::Library {
-            path: path.to_owned(),
-            source,
-        };
-
-        // Also resolves symlinks.
-        let canonical_path = path
-            .canonicalize()
-            .map_err(|err| library_error(err.into()))?;
-        let c_path = CString::new(canonical_path.as_os_str().as_bytes())
-            .map_err(|err| library_error(err.into()))?;
-
-        if unsafe { crate::cef_load_library(c_path.as_ptr()) } != 1 {
-            return Err(library_error("`cef_load_library` failed".into()));
-        }
-
-        let version = unsafe { CefVersion::from_version_info(cef_version_info) };
-        if let Err(err) = check_version(path, version) {
-            unsafe { crate::cef_unload_library() };
-            return Err(err);
-        }
-
-        LOADED.store(true, Ordering::Release);
-        Ok(())
-    }
-
-    /// Did [`load`] load libcef?
-    pub(super) fn is_loaded() -> bool {
-        LOADED.load(Ordering::Acquire)
-    }
-
-    /// Unloads libcef, if it is loaded.
-    pub(super) unsafe fn unload() -> Result<(), UnloadError> {
-        if !is_loaded() {
-            return Ok(());
-        }
-        if unsafe { crate::cef_unload_library() } == 1 {
-            LOADED.store(false, Ordering::Release);
-            Ok(())
-        } else {
-            Err(UnloadError)
-        }
-    }
 }
 
 /// libcef is linked at build time, so the system loads it when the process starts.
@@ -337,10 +288,14 @@ mod platform {
 }
 
 /// Loads libcef with `libloading`, and keeps the addresses of its functions in [`Functions`].
-#[cfg(runtime_rust_loader)]
+#[cfg(runtime_loaded)]
 mod platform {
     use super::{check_version, CefVersion, Functions, LoadError, VersionInfoFn};
-    use std::{path::Path, sync::OnceLock};
+    use std::{
+        path::Path,
+        ptr,
+        sync::atomic::{AtomicPtr, Ordering},
+    };
 
     /// The loaded libcef.
     struct Loaded {
@@ -351,8 +306,10 @@ mod platform {
         _library: libloading::Library,
     }
 
-    /// Set once by [`load`], and never cleared.
-    static LOADED: OnceLock<Loaded> = OnceLock::new();
+    /// The loaded libcef, or null. [`load`] leaks a box into it.
+    ///
+    /// It isn't a `OnceLock`, because `unload` on macOS takes the box back.
+    static LOADED: AtomicPtr<Loaded> = AtomicPtr::new(ptr::null_mut());
 
     /// Loads libcef from `path`, checks its version, and looks up all its functions.
     pub(super) unsafe fn load(path: &Path) -> Result<(), LoadError> {
@@ -364,18 +321,28 @@ mod platform {
         check_version(path, unsafe { CefVersion::from_version_info(version_info) })?;
 
         let functions = unsafe { Functions::load(&library) }?;
-        LOADED
-            .set(Loaded {
-                functions,
-                _library: library,
-            })
-            .ok();
+        let loaded = Box::new(Loaded {
+            functions,
+            _library: library,
+        });
+        LOADED.store(Box::into_raw(loaded), Ordering::Release);
         Ok(())
     }
 
-    /// Did [`load`] load libcef?
+    /// Did [`load`] load libcef, and is it still loaded?
     pub(super) fn is_loaded() -> bool {
-        LOADED.get().is_some()
+        !LOADED.load(Ordering::Acquire).is_null()
+    }
+
+    /// Unloads libcef, if it is loaded.
+    #[cfg(target_os = "macos")]
+    pub(super) unsafe fn unload() -> Result<(), super::UnloadError> {
+        let loaded = LOADED.swap(ptr::null_mut(), Ordering::AcqRel);
+        if loaded.is_null() {
+            return Ok(());
+        }
+        let Loaded { _library, .. } = *unsafe { Box::from_raw(loaded) };
+        _library.close().map_err(|_err| super::UnloadError)
     }
 
     /// Opens the library at `path`, without looking up any function.
@@ -394,13 +361,30 @@ mod platform {
                 .map(libloading::Library::from)
         };
 
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "linux")]
         let library = {
             use libloading::os::unix::{Library, RTLD_LOCAL, RTLD_NOW};
 
             // `RTLD_LOCAL` is what CEF's own loader uses on macOS. It keeps the names in libcef
             // out of the way of other libraries.
             unsafe { Library::open(Some(path), RTLD_NOW | RTLD_LOCAL) }
+                .map(libloading::Library::from)
+        };
+
+        #[cfg(target_os = "macos")]
+        let library = {
+            use libloading::os::unix::{Library, RTLD_LAZY, RTLD_LOCAL};
+
+            // Look up names in this library only, and not in the ones that it loads.
+            const RTLD_FIRST: std::os::raw::c_int = 0x100;
+
+            // Also resolves symlinks.
+            let canonical_path = path.canonicalize().map_err(|source| LoadError::Library {
+                path: path.to_owned(),
+                source: Box::new(source),
+            })?;
+            // These are the flags of `cef_load_library` in CEF's C++ wrapper.
+            unsafe { Library::open(Some(canonical_path), RTLD_LAZY | RTLD_LOCAL | RTLD_FIRST) }
                 .map(libloading::Library::from)
         };
 
@@ -415,10 +399,12 @@ mod platform {
     /// Panics if [`load`] has not loaded libcef.
     #[inline]
     pub(super) fn functions() -> &'static Functions {
-        match LOADED.get() {
-            Some(loaded) => &loaded.functions,
-            None => not_loaded(),
+        let loaded = LOADED.load(Ordering::Acquire);
+        if loaded.is_null() {
+            not_loaded();
         }
+        // Only `unload` frees this, and nothing may call into CEF once it runs.
+        unsafe { &(*loaded).functions }
     }
 
     /// The callers are `extern "C"`, so this panic aborts the process after it printed the message.
@@ -436,13 +422,13 @@ mod platform {
 }
 
 // Used by the generated functions.
-#[cfg(runtime_rust_loader)]
+#[cfg(runtime_loaded)]
 use platform::functions;
 
 /// Looks up the function `name` in `library`.
 ///
 /// `name` ends with a NUL byte, which the lookup needs.
-#[cfg(runtime_rust_loader)]
+#[cfg(runtime_loaded)]
 unsafe fn function<T: Copy>(
     library: &libloading::Library,
     name: &'static str,

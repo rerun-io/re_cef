@@ -22,8 +22,8 @@ default = ["build-download", "sandbox", "build-util", "resources"]
 # not trust the CEF download server. Your app must then give the path of libcef to
 # `library_loader::LibraryLoader::from_library_path`.
 #
-# This only has an effect on Linux with `runtime-linking`. All other builds need files from CEF,
-# so they download it also without this feature.
+# This has an effect on macOS, and on Linux and Windows with `runtime-linking`. A build that links
+# to libcef needs it, so it downloads CEF also without this feature.
 build-download = ["cef-dll-sys/build-download"]
 dox = ["cef-dll-sys/dox"]
 sandbox = ["cef-dll-sys/sandbox"]
