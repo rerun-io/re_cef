@@ -39,7 +39,7 @@ pub const LIBRARY_PATH: &str = "libcef.so";
 #[cfg(runtime_loaded)]
 type VersionInfoFn = unsafe extern "C" fn(entry: c_int) -> c_int;
 
-/// Two threads must not load or unload at the same time.
+/// Two threads must not load at the same time.
 static LOADING: Mutex<()> = Mutex::new(());
 
 #[cfg(all(runtime_loaded, target_os = "linux", target_arch = "x86_64"))]
@@ -120,11 +120,6 @@ pub enum LoadError {
         source: Box<dyn Error + Send + Sync>,
     },
 }
-
-/// The system could not unload libcef.
-#[derive(Debug, thiserror::Error)]
-#[error("cannot unload the CEF library")]
-pub struct UnloadError;
 
 /// A version of CEF, and the version of Chromium it is built on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -221,6 +216,10 @@ fn with_reason(err: &dyn Error) -> String {
 /// Call this once, before any other function of CEF. Do it in every process, so also in the
 /// helper processes that CEF starts. It does nothing if libcef is already loaded.
 ///
+/// libcef then stays loaded until the process ends. There is no way to unload it. macOS never
+/// unloads a library that has Objective-C classes or thread-local variables, and libcef has
+/// both. CEF also can't be used again after `cef_shutdown`, so unloading it would gain nothing.
+///
 /// It fails if the file can't be loaded, if it is another version of CEF than the one this crate
 /// was built for (see [`CefVersion::EXPECTED`]), or if it lacks a function that the bindings know.
 ///
@@ -246,21 +245,6 @@ pub fn is_library_loaded() -> bool {
     platform::is_loaded()
 }
 
-/// Unloads libcef. Only macOS can do this.
-///
-/// On Linux and Windows, libcef stays loaded until the process ends. Unloading it crashed on
-/// Windows when we tried it.
-///
-/// It does nothing if libcef is not loaded.
-///
-/// # Safety
-/// No function of CEF may be called after this, until [`load_library`] loads it again.
-#[cfg(target_os = "macos")]
-pub unsafe fn unload_library() -> Result<(), UnloadError> {
-    let _guard = LOADING.lock().unwrap_or_else(|poison| poison.into_inner());
-    unsafe { platform::unload() }
-}
-
 /// libcef is linked at build time, so the system loads it when the process starts.
 #[cfg(not(runtime_loaded))]
 mod platform {
@@ -282,11 +266,7 @@ mod platform {
 #[cfg(runtime_loaded)]
 mod platform {
     use super::{check_version, CefVersion, Functions, LoadError, VersionInfoFn};
-    use std::{
-        path::Path,
-        ptr,
-        sync::atomic::{AtomicPtr, Ordering},
-    };
+    use std::{path::Path, sync::OnceLock};
 
     /// The loaded libcef.
     struct Loaded {
@@ -297,10 +277,8 @@ mod platform {
         _library: libloading::Library,
     }
 
-    /// The loaded libcef, or null. [`load`] leaks a box into it.
-    ///
-    /// It isn't a `OnceLock`, because `unload` on macOS takes the box back.
-    static LOADED: AtomicPtr<Loaded> = AtomicPtr::new(ptr::null_mut());
+    /// Set once by [`load`], and never cleared.
+    static LOADED: OnceLock<Loaded> = OnceLock::new();
 
     /// Loads libcef from `path`, checks its version, and looks up all its functions.
     pub(super) unsafe fn load(path: &Path) -> Result<(), LoadError> {
@@ -312,28 +290,18 @@ mod platform {
         check_version(path, unsafe { CefVersion::from_version_info(version_info) })?;
 
         let functions = unsafe { Functions::load(&library) }?;
-        let loaded = Box::new(Loaded {
-            functions,
-            _library: library,
-        });
-        LOADED.store(Box::into_raw(loaded), Ordering::Release);
+        LOADED
+            .set(Loaded {
+                functions,
+                _library: library,
+            })
+            .ok();
         Ok(())
     }
 
-    /// Did [`load`] load libcef, and is it still loaded?
+    /// Did [`load`] load libcef?
     pub(super) fn is_loaded() -> bool {
-        !LOADED.load(Ordering::Acquire).is_null()
-    }
-
-    /// Unloads libcef, if it is loaded.
-    #[cfg(target_os = "macos")]
-    pub(super) unsafe fn unload() -> Result<(), super::UnloadError> {
-        let loaded = LOADED.swap(ptr::null_mut(), Ordering::AcqRel);
-        if loaded.is_null() {
-            return Ok(());
-        }
-        let Loaded { _library, .. } = *unsafe { Box::from_raw(loaded) };
-        _library.close().map_err(|_err| super::UnloadError)
+        LOADED.get().is_some()
     }
 
     /// Opens the library at `path`, without looking up any function.
@@ -390,12 +358,10 @@ mod platform {
     /// Panics if [`load`] has not loaded libcef.
     #[inline]
     pub(super) fn functions() -> &'static Functions {
-        let loaded = LOADED.load(Ordering::Acquire);
-        if loaded.is_null() {
-            not_loaded();
+        match LOADED.get() {
+            Some(loaded) => &loaded.functions,
+            None => not_loaded(),
         }
-        // Only `unload` frees this, and nothing may call into CEF once it runs.
-        unsafe { &(*loaded).functions }
     }
 
     /// The callers are `extern "C"`, so this panic aborts the process after it printed the message.
