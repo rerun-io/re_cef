@@ -25,7 +25,6 @@ default = ["build-download"]
 # to libcef needs it, so it downloads CEF also without this feature.
 build-download = []
 dox = []
-sandbox = []
 # On Linux and Windows, load libcef at run time (with `dlopen` or `LoadLibrary`), instead of
 # linking to it dynamically at build time.
 # The executable can then start without libcef, and the app decides where to load it from.
