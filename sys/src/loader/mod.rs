@@ -6,8 +6,8 @@
 //! [`load_library`] fills that table.
 //!
 //! CEF's C++ wrapper does the same on macOS, with `cef_load_library`. This crate used to build
-//! the wrapper for that. `mac.rs` has Rust versions of the wrapper's functions, so code that
-//! calls them still works.
+//! the wrapper for that, and doesn't anymore. So the functions that the wrapper has
+//! (`cef_load_library`, `cef_scoped_library_loader_create`, …) can't be called.
 //!
 //! Without the feature, an executable on Linux or Windows links to libcef at build time, and the
 //! system loads libcef when the process starts. [`load_library`] then does nothing, so code can
@@ -81,15 +81,6 @@ pub use x86_64_apple_darwin::*;
 mod aarch64_apple_darwin;
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 pub use aarch64_apple_darwin::*;
-
-#[cfg(target_os = "macos")]
-mod mac;
-// By name, so that they win over the linked functions of the same name in the bindings.
-#[cfg(target_os = "macos")]
-pub use mac::{
-    cef_load_library, cef_scoped_library_loader_create, cef_scoped_library_loader_free,
-    cef_scoped_sandbox_destroy, cef_scoped_sandbox_initialize, cef_unload_library,
-};
 
 /// Why [`load_library`] failed.
 #[derive(Debug, thiserror::Error)]

@@ -32,7 +32,8 @@ pub fn generate_bindings(source_path: &Path) -> crate::Result<PathBuf> {
 /// Functions in the macOS bindings that the CEF framework doesn't have, so they can't be loaded
 /// from it. CEF's C++ wrapper has most of them, and `libcef_sandbox.dylib` the other two.
 ///
-/// `sys/src/loader/mac.rs` has Rust versions of the wrapper's ones.
+/// This crate doesn't build the wrapper, and nothing links to `libcef_sandbox.dylib`, so
+/// nothing defines them. Use `load_library`, and `sandbox::Sandbox` of the `cef` crate.
 const NOT_IN_THE_LIBRARY: &[&str] = &[
     "cef_load_library",
     "cef_unload_library",

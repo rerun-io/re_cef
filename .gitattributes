@@ -4,5 +4,4 @@ cef/src/bindings/mod.rs -linguist-generated
 sys/src/bindings/*.rs linguist-generated=true
 sys/src/bindings/mod.rs -linguist-generated
 sys/src/loader/*.rs linguist-generated=true
-sys/src/loader/mac.rs -linguist-generated
 sys/src/loader/mod.rs -linguist-generated

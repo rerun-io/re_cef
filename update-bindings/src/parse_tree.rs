@@ -3615,6 +3615,25 @@ fn make_my_struct() -> {rust_name} {{
                 // its version.
                 continue;
             }
+            if matches!(
+                original_name,
+                "cef_scoped_library_loader_create"
+                    | "cef_scoped_library_loader_free"
+                    | "cef_scoped_sandbox_initialize"
+                    | "cef_scoped_sandbox_destroy"
+            ) {
+                // These are in CEF's C++ wrapper, which this crate doesn't build.
+                // `library_loader::LibraryLoader` and `sandbox::Sandbox` do the same.
+                continue;
+            }
+            if matches!(
+                original_name,
+                "cef_sandbox_initialize" | "cef_sandbox_destroy"
+            ) {
+                // These are in `libcef_sandbox.dylib`, which nothing links to, so calling them
+                // fails at link time. `sandbox::Sandbox` loads that library and calls them.
+                continue;
+            }
 
             writeln!(f, "\n/// See [`{original_name}`] for more documentation.")?;
             let name = pattern
