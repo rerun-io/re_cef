@@ -11,6 +11,9 @@ mod bindings;
 #[cfg(not(runtime_rust_loader))]
 pub use bindings::*;
 
+mod archive;
+pub use archive::*;
+
 mod loader;
 pub use loader::*;
 
