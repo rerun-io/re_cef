@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0+158.0.7](https://github.com/rerun-io/re_cef/releases/tag/re_cef-v0.1.0+158.0.7) - 2026-12-09
+
+The first release as `re_cef`. It's Rerun's fork of `cef` 158.1.0+158.0.7 from [tauri-apps/cef-rs](https://github.com/tauri-apps/cef-rs), and uses CEF 158.0.7. The older entries below are from upstream, when the crate was called `cef`.
+
+### Added
+
+- [**breaking**] load libcef at run time on Linux and Windows ([#1](https://github.com/rerun-io/re_cef/pull/1))
+- build without CEF on Linux with runtime-linking ([#2](https://github.com/rerun-io/re_cef/pull/2))
+
+### Other
+
+- [**breaking**] publish as re_cef and re_cef_dll_sys ([#5](https://github.com/rerun-io/re_cef/pull/5))
+- remove the C++ wrapper build ([#4](https://github.com/rerun-io/re_cef/pull/4))
+
 ## [156.3.1+156.0.15](https://github.com/tauri-apps/cef-rs/compare/cef-v156.3.0+156.0.15...cef-v156.3.1+156.0.15) - 2026-11-07
 
 ### Fixed

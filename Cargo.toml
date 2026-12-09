@@ -12,7 +12,7 @@ members = [
 ]
 
 [workspace.package]
-version = "158.1.0+158.0.7"
+version = "0.1.0+158.0.7"
 edition = "2021"
 license = "Apache-2.0 OR MIT"
 authors = [
@@ -27,7 +27,7 @@ repository = "https://github.com/rerun-io/re_cef"
 # We publish these as `re_cef` and `re_cef_dll_sys`.
 # Their library names are still `cef` and `cef_dll_sys`.
 cef = { package = "re_cef", path = "cef", default-features = false }
-cef-dll-sys = { package = "re_cef_dll_sys", version = "158.1.0", path = "sys", default-features = false }
+cef-dll-sys = { package = "re_cef_dll_sys", version = "0.1.0", path = "sys", default-features = false }
 download-cef = { version = "3.0.1", path = "download-cef" }
 
 anyhow = "1"

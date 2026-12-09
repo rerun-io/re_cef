@@ -9,8 +9,11 @@ The library names are still `cef` and `cef_dll_sys`, so your code keeps `use cef
 
 ```toml
 [dependencies]
-re_cef = "158"
+re_cef = "0.1"
 ```
+
+The version doesn't follow CEF's major version like upstream's does. The CEF version is in the build metadata instead: `0.1.0+158.0.7` uses CEF 158.0.7.
+We bump the minor version (`0.1` to `0.2`) for a new CEF major and for our own breaking changes. Everything else bumps the patch version.
 
 If your build script needs the CEF directory, depend on `re_cef_dll_sys` directly and read `DEP_RE_CEF_CEF_DIR`.
 
