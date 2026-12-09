@@ -324,8 +324,11 @@ mod platform {
         let library = {
             use libloading::os::unix::{Library, RTLD_LOCAL, RTLD_NOW};
 
-            // `RTLD_LOCAL` is what CEF's own loader uses on macOS. It keeps the names in libcef
-            // out of the way of other libraries.
+            // With `RTLD_NOW`, loading fails here if libcef needs a function that is missing.
+            // Without it the app would crash later, on the first call to that function.
+            //
+            // `RTLD_LOCAL` keeps the names in libcef away from libraries that are loaded later.
+            // It is the default on Linux.
             unsafe { Library::open(Some(path), RTLD_NOW | RTLD_LOCAL) }
                 .map(libloading::Library::from)
         };
