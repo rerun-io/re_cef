@@ -3,10 +3,10 @@
 
 /// The file name of the CEF archive for this target, on CEF's build server.
 pub const ARCHIVE_NAME: &str =
-    "cef_binary_158.0.6+g23f1736+chromium-158.0.8127.89_linuxarm_minimal.tar.bz2";
+    "cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_linuxarm_minimal.tar.bz2";
 
 /// The SHA-1 of the archive [`ARCHIVE_NAME`], as 40 lowercase hexadecimal digits.
-pub const ARCHIVE_SHA1: &str = "3d24183ecd83eb5e6252ea0affe6fdc7e7208cd1";
+pub const ARCHIVE_SHA1: &str = "bd1928a54eac4226fc538f1afa7adaad6e9808b2";
 
 /// The size of the archive [`ARCHIVE_NAME`] in bytes.
-pub const ARCHIVE_SIZE: u64 = 418307645;
+pub const ARCHIVE_SIZE: u64 = 418286233;
