@@ -335,7 +335,7 @@ mod platform {
 
         #[cfg(target_os = "macos")]
         let library = {
-            use libloading::os::unix::{Library, RTLD_LAZY, RTLD_LOCAL};
+            use libloading::os::unix::{Library, RTLD_LOCAL, RTLD_NOW};
 
             // Look up names in this library only, and not in the ones that it loads.
             const RTLD_FIRST: std::os::raw::c_int = 0x100;
@@ -345,8 +345,11 @@ mod platform {
                 path: path.to_owned(),
                 source: Box::new(source),
             })?;
-            // These are the flags of `cef_load_library` in CEF's C++ wrapper.
-            unsafe { Library::open(Some(canonical_path), RTLD_LAZY | RTLD_LOCAL | RTLD_FIRST) }
+            // `cef_load_library` in CEF's C++ wrapper uses these flags, except that it has
+            // `RTLD_LAZY` where we have `RTLD_NOW`. We use `RTLD_NOW` for the same reason as on
+            // Linux. It makes no difference for the ARM64 framework. macOS looks up everything
+            // that one needs when it loads it, whatever the flag.
+            unsafe { Library::open(Some(canonical_path), RTLD_NOW | RTLD_LOCAL | RTLD_FIRST) }
                 .map(libloading::Library::from)
         };
 
