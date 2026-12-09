@@ -141,7 +141,8 @@ cargo run --bin cefsimple --features runtime-linking
 
 #### Build without CEF
 
-On Linux, a build with `runtime-linking` needs nothing from CEF. Turn off the default
+A build that loads the CEF library at run time needs nothing from CEF. That is every build for
+macOS, and a build for Linux or Windows with `runtime-linking`. Turn off the default
 `build-download` feature, and the build does not download CEF:
 
 ```toml
@@ -150,7 +151,8 @@ cef = { version = "*", default-features = false, features = ["runtime-linking"] 
 
 Your app must then get the CEF library and its resource files itself, and give the path of the
 library to `LibraryLoader::from_library_path`. If `CEF_PATH` points to a CEF, the build still uses
-it. On macOS and Windows, the build always needs CEF, so it downloads it also without the feature.
+it. A build that links to the CEF library (Linux or Windows without `runtime-linking`) needs CEF,
+so it downloads it also without the feature.
 
 `cef::sys::ARCHIVE_NAME` is the file name of the CEF archive on CEF's build server,
 `cef::sys::ARCHIVE_SHA1` is its SHA-1, and `cef::sys::ARCHIVE_SIZE` is its size in bytes. Your app
@@ -158,7 +160,7 @@ can download the archive at run time, and check the download against the SHA-1.
 
 ### Cross-compiling to Windows
 
-The `cef-dll-sys` crate can be cross-compiled to `x86_64-pc-windows-msvc` from Linux with [cargo-xwin](https://github.com/rust-cross/cargo-xwin), which downloads the Windows SDK and sets up a `clang-cl` toolchain for both Rust and CMake. Install `clang`, `lld`, `llvm` and `ninja` from your package manager (the MSVC STL headers require Clang 19 or newer; on Ubuntu 24.04 use [apt.llvm.org](https://apt.llvm.org/)), then:
+The `cef-dll-sys` crate can be cross-compiled to `x86_64-pc-windows-msvc` from Linux with [cargo-xwin](https://github.com/rust-cross/cargo-xwin), which downloads the Windows SDK and sets up a `clang-cl` toolchain for Rust. Install `clang`, `lld` and `llvm` from your package manager (the MSVC STL headers require Clang 19 or newer; on Ubuntu 24.04 use [apt.llvm.org](https://apt.llvm.org/)), then:
 
 ```sh
 rustup target add x86_64-pc-windows-msvc
@@ -166,7 +168,7 @@ cargo install cargo-xwin
 cargo xwin build --target x86_64-pc-windows-msvc
 ```
 
-The `libcef_dll_wrapper` static library is built with `clang-cl` and the CEF runtime files are copied next to the output binaries, exactly like a native Windows build. The `CEF_PATH` environment variable works the same way as well: the Windows CEF binaries are downloaded into their own `cef_windows_x86_64` directory next to the host ones.
+The CEF runtime files are copied next to the output binaries, exactly like a native Windows build. The `CEF_PATH` environment variable works the same way as well: the Windows CEF binaries are downloaded into their own `cef_windows_x86_64` directory next to the host ones.
 
 ## Contributing
 

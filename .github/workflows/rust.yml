@@ -108,14 +108,15 @@ jobs:
             fi
           done
 
-      # With `runtime-linking` and without `build-download`, a Linux build needs nothing from CEF.
+      # A build that loads libcef at run time needs nothing from CEF, without `build-download`.
+      # macOS always loads it at run time. Linux and Windows do with `runtime-linking`.
       - name: Build with runtime-linking and without CEF
-        if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
           set -euo pipefail
-          env --unset=CEF_PATH cargo build --verbose -p cefsimple --no-default-features --features runtime-linking --target-dir target/without-cef
-          if [ ! -x target/without-cef/debug/cefsimple ]; then
+          env -u CEF_PATH cargo build --verbose -p cefsimple --no-default-features --features runtime-linking --target-dir target/without-cef
+          exe="target/without-cef/debug/cefsimple${{ matrix.os == 'windows-latest' && '.exe' || '' }}"
+          if [ ! -x "${exe}" ]; then
             echo "::error::cefsimple was not built with \`--no-default-features --features runtime-linking\`"
             exit 1
           fi
@@ -124,10 +125,13 @@ jobs:
             ls -d target/without-cef/debug/build/cef-dll-sys-*/out/cef_*
             exit 1
           fi
-          if [ -e target/without-cef/debug/libcef.so ]; then
-            echo "::error::the build copied libcef.so to target/without-cef/debug despite \`--no-default-features --features runtime-linking\`"
-            exit 1
-          fi
+          # The build copies these on Linux and on Windows, if it has a CEF.
+          for library in libcef.so libcef.dll; do
+            if [ -e "target/without-cef/debug/${library}" ]; then
+              echo "::error::the build copied ${library} to target/without-cef/debug despite \`--no-default-features --features runtime-linking\`"
+              exit 1
+            fi
+          done
 
   cross-compile-windows:
     runs-on: ubuntu-latest
@@ -140,7 +144,7 @@ jobs:
           # Use LLVM 22 for Clang 19+ MSVC STL support and Ubuntu 26.04 packages.
           wget -qO llvm.sh https://apt.llvm.org/llvm.sh
           sudo bash llvm.sh 22
-          sudo apt-get install -yq llvm-22 ninja-build
+          sudo apt-get install -yq llvm-22
           echo "/usr/lib/llvm-22/bin" >> "$GITHUB_PATH"
           rustup target add x86_64-pc-windows-msvc
           pipx install cargo-xwin

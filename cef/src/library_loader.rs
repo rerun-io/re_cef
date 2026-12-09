@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-pub use crate::sys::{LoadError, UnloadError};
+pub use crate::sys::LoadError;
 
 /// Loads the CEF library at run time.
 ///
@@ -49,34 +49,13 @@ impl LibraryLoader {
     /// Call this in every process, before any other function of CEF.
     /// It does nothing if the library is already loaded.
     ///
-    /// The library stays loaded when the `LibraryLoader` is dropped. Call [`Self::unload`] to
-    /// unload it.
+    /// The library stays loaded until the process ends, also when the `LibraryLoader` is
+    /// dropped. There is no way to unload it.
     ///
     /// # Safety
     /// Loading a library runs its start-up code, so the file that this `LibraryLoader` points
     /// to must be a CEF library.
     pub unsafe fn load(&self) -> Result<(), LoadError> {
         unsafe { crate::sys::load_library(&self.path) }
-    }
-
-    /// Unloads the library, on the platforms that can do that.
-    ///
-    /// You rarely need this. Call it if the process continues for a long time after
-    /// [`crate::shutdown`], and you want the system to release libcef before the process ends.
-    ///
-    /// If you never call it, libcef stays loaded until the process ends, and the system
-    /// releases it then. That is not an error, also not on macOS.
-    ///
-    /// Only macOS can unload libcef (with `dlclose`), see `cef_dll_sys::unload_library`. On
-    /// Linux and Windows this does nothing and returns `Ok`, and the library stays loaded until
-    /// the process ends.
-    ///
-    /// # Safety
-    /// No function of CEF may be called after this, until [`Self::load`] loads it again.
-    pub unsafe fn unload(&self) -> Result<(), UnloadError> {
-        #[cfg(target_os = "macos")]
-        unsafe { crate::sys::unload_library() }?;
-
-        Ok(())
     }
 }

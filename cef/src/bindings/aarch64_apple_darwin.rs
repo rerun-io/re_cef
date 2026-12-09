@@ -58872,68 +58872,6 @@ impl Default for ColorId {
     }
 }
 
-/// See [`cef_scoped_library_loader_create`] for more documentation.
-pub fn scoped_library_loader_create(helper: ::std::os::raw::c_int) -> *mut ::std::os::raw::c_void {
-    unsafe {
-        let arg_helper = helper;
-        let result = cef_scoped_library_loader_create(arg_helper);
-        result.wrap_result()
-    }
-}
-
-/// See [`cef_scoped_library_loader_free`] for more documentation.
-pub fn scoped_library_loader_free(loader: *mut u8) {
-    unsafe {
-        let arg_loader = loader;
-        let arg_loader = arg_loader.cast();
-        cef_scoped_library_loader_free(arg_loader);
-    }
-}
-
-/// See [`cef_sandbox_initialize`] for more documentation.
-pub fn sandbox_initialize(
-    argc: ::std::os::raw::c_int,
-    argv: *mut *mut ::std::os::raw::c_char,
-) -> *mut ::std::os::raw::c_void {
-    unsafe {
-        let (arg_argc, arg_argv) = (argc, argv);
-        let arg_argv = arg_argv.cast();
-        let result = cef_sandbox_initialize(arg_argc, arg_argv);
-        result.wrap_result()
-    }
-}
-
-/// See [`cef_sandbox_destroy`] for more documentation.
-pub fn sandbox_destroy(sandbox_context: *mut u8) {
-    unsafe {
-        let arg_sandbox_context = sandbox_context;
-        let arg_sandbox_context = arg_sandbox_context.cast();
-        cef_sandbox_destroy(arg_sandbox_context);
-    }
-}
-
-/// See [`cef_scoped_sandbox_initialize`] for more documentation.
-pub fn scoped_sandbox_initialize(
-    argc: ::std::os::raw::c_int,
-    argv: *mut *mut ::std::os::raw::c_char,
-) -> *mut ::std::os::raw::c_void {
-    unsafe {
-        let (arg_argc, arg_argv) = (argc, argv);
-        let arg_argv = arg_argv.cast();
-        let result = cef_scoped_sandbox_initialize(arg_argc, arg_argv);
-        result.wrap_result()
-    }
-}
-
-/// See [`cef_scoped_sandbox_destroy`] for more documentation.
-pub fn scoped_sandbox_destroy(sandbox_context: *mut u8) {
-    unsafe {
-        let arg_sandbox_context = sandbox_context;
-        let arg_sandbox_context = arg_sandbox_context.cast();
-        cef_scoped_sandbox_destroy(arg_sandbox_context);
-    }
-}
-
 /// See [`cef_api_hash`] for more documentation.
 pub fn api_hash(
     version: ::std::os::raw::c_int,
