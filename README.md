@@ -1,6 +1,18 @@
-# cef-rs
+# re_cef
 
 Use CEF in Rust.
+
+This is Rerun's fork of [cef-rs](https://github.com/tauri-apps/cef-rs). We publish it as `re_cef` and `re_cef_dll_sys`.
+It can load libcef at run time on Linux and Windows, and it can build without CEF (see the `runtime-linking` and `build-download` features).
+
+The library names are still `cef` and `cef_dll_sys`, so your code keeps `use cef::...`:
+
+```toml
+[dependencies]
+re_cef = "158"
+```
+
+If your build script needs the CEF directory, depend on `re_cef_dll_sys` directly and read `DEP_RE_CEF_CEF_DIR`.
 
 ## Supported Targets
 

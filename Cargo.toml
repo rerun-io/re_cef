@@ -19,12 +19,15 @@ authors = [
     "Wu Yu Wei <yuweiwu@pm.me>",
     "Bill Avery <wravery@gmail.com>",
     "csmoe <csmoe@msn.com>",
+    "rerun.io <opensource@rerun.io>",
 ]
-repository = "https://github.com/tauri-apps/cef-rs"
+repository = "https://github.com/rerun-io/re_cef"
 
 [workspace.dependencies]
-cef = { path = "cef", default-features = false }
-cef-dll-sys = { version = "158.1.0", path = "sys", default-features = false }
+# We publish these as `re_cef` and `re_cef_dll_sys`.
+# Their library names are still `cef` and `cef_dll_sys`.
+cef = { package = "re_cef", path = "cef", default-features = false }
+cef-dll-sys = { package = "re_cef_dll_sys", version = "158.1.0", path = "sys", default-features = false }
 download-cef = { version = "3.0.1", path = "download-cef" }
 
 anyhow = "1"

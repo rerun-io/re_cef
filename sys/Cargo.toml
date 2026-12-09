@@ -1,7 +1,9 @@
 [package]
-name = "cef-dll-sys"
-description = "cef-rs sys crate"
-links = "cef_dll_wrapper"
+name = "re_cef_dll_sys"
+description = "Rerun's fork of the cef-rs sys crate (cef-dll-sys)"
+# Cargo passes `cargo::metadata` from build.rs to dependents only with a `links` key.
+# Dependents read the CEF directory as `DEP_RE_CEF_CEF_DIR`.
+links = "re_cef"
 
 version.workspace = true
 edition.workspace = true
@@ -10,6 +12,8 @@ authors.workspace = true
 repository.workspace = true
 
 [lib]
+# Keep the old library name, so `cef_dll_sys::...` works like before.
+name = "cef_dll_sys"
 doctest = false
 
 [features]

@@ -1,4 +1,6 @@
 [package]
+# Published by upstream (tauri-apps/cef-rs), not by this fork.
+publish = false
 name = "export-cef-dir"
 description = "Export pre-built CEF (Chromium Embedded Framework) archives."
 

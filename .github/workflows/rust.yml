@@ -86,10 +86,10 @@ jobs:
       # Use the same packages and features in the test and build steps,
       # so that the build step can use what the test step built.
       - name: Run tests with runtime-linking
-        run: cargo test --verbose -p cef-dll-sys -p cef -p cefsimple -p cef-osr --features "cef/runtime-linking,cefsimple/runtime-linking,cef-osr/runtime-linking"
+        run: cargo test --verbose -p re_cef_dll_sys -p re_cef -p cefsimple -p cef-osr --features "re_cef/runtime-linking,cefsimple/runtime-linking,cef-osr/runtime-linking"
 
       - name: Build the examples with runtime-linking
-        run: cargo build --verbose -p cef-dll-sys -p cef -p cefsimple -p cef-osr --features "cef/runtime-linking,cefsimple/runtime-linking,cef-osr/runtime-linking"
+        run: cargo build --verbose -p re_cef_dll_sys -p re_cef -p cefsimple -p cef-osr --features "re_cef/runtime-linking,cefsimple/runtime-linking,cef-osr/runtime-linking"
 
       - name: Check that the runtime-linking examples do not link to libcef
         if: matrix.os == 'ubuntu-latest'
@@ -120,9 +120,9 @@ jobs:
             echo "::error::cefsimple was not built with \`--no-default-features --features runtime-linking\`"
             exit 1
           fi
-          if compgen -G 'target/without-cef/debug/build/cef-dll-sys-*/out/cef_*' > /dev/null; then
+          if compgen -G 'target/without-cef/debug/build/re_cef_dll_sys-*/out/cef_*' > /dev/null; then
             echo "::error::the build downloaded CEF despite \`--no-default-features --features runtime-linking\`:"
-            ls -d target/without-cef/debug/build/cef-dll-sys-*/out/cef_*
+            ls -d target/without-cef/debug/build/re_cef_dll_sys-*/out/cef_*
             exit 1
           fi
           # The build copies these on Linux and on Windows, if it has a CEF.

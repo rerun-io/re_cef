@@ -1,4 +1,6 @@
 [package]
+# Published by upstream (tauri-apps/cef-rs), not by this fork.
+publish = false
 name = "download-cef"
 description = "Download and extract pre-built CEF (Chromium Embedded Framework) archives."
 version = "3.0.1"
