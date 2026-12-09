@@ -1,6 +1,6 @@
 [package]
-name = "cef"
-description = "Use cef in Rust"
+name = "re_cef"
+description = "Use CEF in Rust. Rerun's fork of the cef crate."
 
 version.workspace = true
 edition.workspace = true
@@ -9,6 +9,8 @@ authors.workspace = true
 repository.workspace = true
 
 [lib]
+# Keep the old library name, so `use cef::...` works in the bin, in the doc examples and for users.
+name = "cef"
 
 [[bin]]
 name = "bundle-cef-app"
